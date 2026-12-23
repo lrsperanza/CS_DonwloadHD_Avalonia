@@ -1,13 +1,15 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DownloadHDAvalonia.Models.Company;
 using DownloadHDAvalonia.Services;
 using MsBox.Avalonia;
 using MsBox.Avalonia.Enums;
 using Newtonsoft.Json;
 using SharedClientSide.Helpers;
+using SharedClientSide.Cor;
 using SharedClientSide.ServerInteraction;
 using CodingSeb.Localization;
 using System;
@@ -297,6 +299,7 @@ namespace DownloadHDAvalonia.ViewModels
                 IsProgressContainerVisible = true;
 
                 var service = new DownloadHDPhotosInBatchService();
+                service.ReceitaDeCor = ReceitaDeCorDoServidor.Criar(OptionsModel.Load().ApplyColormapInDownloadHD, App.SaveLogError);
                 var outputFolder = new DirectoryInfo(FolderPath);
                 const int maxRetryAttempts = 3;
                 int retryCount = 0;

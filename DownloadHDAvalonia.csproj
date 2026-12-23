@@ -9,6 +9,10 @@
     <AssemblyName>download-hd</AssemblyName>
     <ApplicationIcon>Assets\images\icon\icon_download.ico</ApplicationIcon>
     <Platforms>AnyCPU;x64</Platforms>
+    <!-- receita de cor .colormap; ver SharedClientSide.Colormap/ParaOsApps/UsaColormap.props -->
+    <UsaColormap>true</UsaColormap>
+    <!-- os testes são outro projeto, dentro desta pasta -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Assets\images\icon\icon_download.ico" />
@@ -53,12 +57,6 @@
     </None>
   </ItemGroup>
 
-  <PropertyGroup Condition="'$(Configuration)'=='Alpha'">
-    <DefineConstants>TRACE;ALPHA</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)'=='Beta'">
-    <DefineConstants>TRACE;BETA</DefineConstants>
-  </PropertyGroup>
 
   <Import Project="..\..\SharedClientSide\SharedClientSide_AVALONIA\SharedClientSide_AVALONIA.projitems" Label="Shared" />
 </Project>

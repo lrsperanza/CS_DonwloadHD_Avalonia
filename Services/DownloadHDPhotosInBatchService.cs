@@ -1,3 +1,4 @@
+﻿using SharedClientSide.Cor;
 using SharedClientSide.ServerInteraction;
 using System;
 using System.Collections.Generic;
@@ -26,6 +27,9 @@ namespace DownloadHDAvalonia.Services
         }
 
         public List<PhotoData> listPhotoData { get; set; } = new List<PhotoData>();
+
+        /// <summary>Correção de cor pela receita .colormap; por padrão desligada, tudo como antes.</summary>
+        public ReceitaDeCor ReceitaDeCor { get; set; } = ReceitaDeCor.Desligada;
 
         public async Task<List<PhotoBlobReference>> GetPhotoBlobReferences(string classCode, string pathFilter)
         {
@@ -76,6 +80,13 @@ namespace DownloadHDAvalonia.Services
             }
 
             var photoBlobReferences = await GetPhotoBlobReferences(pt.classCode, pathFilter);
+            if (pt.AutoTreatment == true && preferAutoTreated)
+            {
+                ReceitaDeCor.RegistrarLote(pt.classCode, photoBlobReferences
+                    .Where(x => !JaBaixada($"{outputFolder}/{x.Foldertype}{x.ShortPath}", smartCompress))
+                    .Select(x => $"{x.Foldertype}{x.ShortPath}"));
+            }
+
             var tasks = new List<Task>();
             for (int i = 0; i < photoBlobReferences.Count; i++)
             {
@@ -84,7 +95,7 @@ namespace DownloadHDAvalonia.Services
                     PhotoBlobReference photo = photoBlobReferences[i];
                     string localOutputFilePath = $"{outputFolder}/{photo.Foldertype.ToString()}{photo.ShortPath}";
 
-                    if (File.Exists(localOutputFilePath))
+                    if (JaBaixada(localOutputFilePath, smartCompress))
                         continue;
                     while (tasks.Count > 10)
                     {
@@ -100,7 +111,7 @@ namespace DownloadHDAvalonia.Services
 
                         bool AutoTreatmentIsVersion2_0 = pt.AutoTreatmentVersion == "2.0";
 
-                        tasks.Add(DownloadPhoto(pt.classCode, photo.Foldertype.ToString() + photo.ShortPath, pt.StorageLocation, localOutputFilePathLongPath, preferAutoTreated, AutoTreatmentIsVersion2_0, smartCompress));
+                        tasks.Add(DownloadPhoto(pt.classCode, photo.Foldertype.ToString() + photo.ShortPath, pt.StorageLocation, localOutputFilePathLongPath, preferAutoTreated, AutoTreatmentIsVersion2_0, smartCompress, pt.AutoTreatmentVersion));
                         taskCount = tasks.Count / 2; // when downloading 2 files per photo, we need to divide the task count by 2
 
                     }
@@ -149,22 +160,31 @@ namespace DownloadHDAvalonia.Services
             return "";
         }
 
+        private const int TamanhoMinimo = 10 * 1024; // 10 KB: menos que isso não é uma foto inteira
+
+        /// <summary>O arquivo que o app grava para a foto: sem "compressão inteligente", ela vira .png.</summary>
+        private static string CaminhoGravado(string caminhoDaFoto, bool smartCompress) =>
+            smartCompress ? caminhoDaFoto : Path.ChangeExtension(caminhoDaFoto, ".png");
+
+        /// <summary>A mesma régua da conferência final: a foto que ela acusaria tem de ser baixada de novo.</summary>
+        private static bool JaBaixada(string caminhoDaFoto, bool smartCompress)
+        {
+            var arquivo = new FileInfo(CaminhoGravado(caminhoDaFoto, smartCompress));
+            return arquivo.Exists && arquivo.Length >= TamanhoMinimo;
+        }
+
         private DownloadAllPhotosResult VerifyDownloadIntegrity(List<PhotoBlobReference> photoBlobReferences, DirectoryInfo outputFolder, bool smartCompress)
         {
             var missingPhotos = new List<string>();
             foreach (var photoConfig in photoBlobReferences)
             {
-                string photoPath = $"{outputFolder}/{photoConfig.Foldertype.ToString()}{photoConfig.ShortPath}";
-                if (smartCompress == false)
-                {
-                    photoPath = Path.ChangeExtension(photoPath, ".png");
-                }
+                string photoPath = CaminhoGravado($"{outputFolder}/{photoConfig.Foldertype.ToString()}{photoConfig.ShortPath}", smartCompress);
                 var fileInfo = new FileInfo(photoPath);
                 if(!fileInfo.Exists)
                 {
                     missingPhotos.Add(photoPath);
                 }
-                else if (fileInfo.Length < 10 * 1024) // less than 10KB
+                else if (fileInfo.Length < TamanhoMinimo)
                 {
                     missingPhotos.Add(photoConfig.ShortPath);
                 }
@@ -180,9 +200,24 @@ namespace DownloadHDAvalonia.Services
             }
         }
 
-        private async Task DownloadPhoto(string classCode, string shortPath, string storageLocation, string outputPath, bool preferAutoTreated, bool AutoTreatmentVersionIs2_0 = false, bool smartCompress = true)
+        private async Task DownloadPhoto(string classCode, string shortPath, string storageLocation, string outputPath, bool preferAutoTreated, bool AutoTreatmentVersionIs2_0 = false, bool smartCompress = true, string? autoTreatmentVersion = null)
         {
-            var ur = await LesserFunctionClient.DefaultClient.GetPhotoBytesFromClassesOrHDPhotosContainer(classCode, shortPath, true, storageLocation, preferAutoTreated);
+            // Quem não pediu a foto tratada recebe a original, sem cor nenhuma: a receita nem é procurada.
+            var pedido = new PedidoDeFoto(classCode, shortPath, Tratada: preferAutoTreated, QuerCor: preferAutoTreated, autoTreatmentVersion,
+                smartCompress ? SaidaDaFoto.Jpeg100SemMetadados : SaidaDaFoto.Png);
+            var foto = await ReceitaDeCor.BaixarAsync(pedido, tratada =>
+                LesserFunctionClient.DefaultClient.GetPhotoBytesFromClassesOrHDPhotosContainer(classCode, shortPath, true, storageLocation, tratada));
+
+            if (foto.Situacao == SituacaoDaCor.ComReceita)
+            {
+                GravacaoInteira.Gravar(smartCompress ? outputPath : Path.ChangeExtension(outputPath, ".png"), foto.Bytes);
+                GC.Collect();
+                return;
+            }
+            // Receita ou fórmula antiga, nunca as duas: se a receita falhou, a foto sai sem correção e o motivo está no log.
+            if (foto.Situacao == SituacaoDaCor.ReceitaFalhou)
+                AutoTreatmentVersionIs2_0 = false;
+            var ur = foto.Bytes;
 
             string shortPathAdjusted = shortPath.Replace("1.Eventos/", "").Replace("2.Reconhecimentos/","");
             var data = listPhotoData.FirstOrDefault(x => x.ShortPath == shortPathAdjusted);
@@ -218,12 +253,23 @@ namespace DownloadHDAvalonia.Services
             } else
             {
                 var pngOutputPath = Path.ChangeExtension(outputPath, ".png");
+                if (AutoTreatmentVersionIs2_0 && !string.IsNullOrEmpty(data?.ColorCorrectionData))
+                {
+                    var ajustes = JsonConvert.DeserializeObject<TreatmentAdjusts>(data.ColorCorrectionData);
+                    if (ajustes.HasAdjustments())
+                    {
+                        File.WriteAllBytes(pngOutputPath, ColorCorrection.ImageProcessor.ProcessImage(ur, ajustes, SKEncodedImageFormat.Png));
+                        GC.Collect();
+                        return;
+                    }
+                }
                 using (var input = new MemoryStream(ur))
                 using (var skBitmap = SKBitmap.Decode(input))
                 {
                     if (skBitmap != null)
                     {
-                        using (var image = SKImage.FromBitmap(skBitmap))
+                        using (var perfil = ColorCorrection.ImageProcessor.PerfilParaGravar(ur))
+                        using (var image = SKImage.FromPixels(skBitmap.Info.WithColorSpace(perfil), skBitmap.GetPixels(), skBitmap.RowBytes))
                         using (var pngData = image.Encode(SKEncodedImageFormat.Png, 100))
                         {
                             using (var outputStream = new FileStream(pngOutputPath, FileMode.Create))

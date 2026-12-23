@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using Newtonsoft.Json;
 using SharedClientSide.Helpers;
 using System;
@@ -13,6 +13,13 @@ namespace DownloadHDAvalonia.Models.Company
 
         [ObservableProperty]
         private string _appTheme;
+
+        /// <summary>
+        /// Aplica a receita de cor .colormap nas fotos que tiverem uma. Ligada por padrão e sem tela: desliga-se pondo
+        /// "ApplyColormapInDownloadHD": false em Documentos\Separacao\app\settings.json.
+        /// </summary>
+        [ObservableProperty]
+        private bool _applyColormapInDownloadHD = true;
 
         public void Save()
         {

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- dotnet test. Sem rede: o servidor é um HttpListener neste computador (ServidorDeMentira). -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <RootNamespace>DownloadHDAvalonia.Tests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <!-- o mesmo do app (SharedClientSide_AVALONIA.projitems), por causa do pacote LetsPic.Colormap -->
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)..\..\..\..\SharedClientSide\SharedClientSide.Colormap\nuget.config</RestoreConfigFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\DownloadHDAvalonia.csproj" />
+    <Compile Include="..\..\..\..\SharedClientSide\SharedClientSide_AVALONIA\tests\apoio\*.cs" LinkBase="apoio" />
+    <!-- gabarito da fórmula 2.0, gerado pelo Exportador -->
+    <None Include="..\..\..\..\SharedClientSide\SharedClientSide_AVALONIA\tests\apoio\dados\*" LinkBase="dados" CopyToOutputDirectory="PreserveNewest" />
+    <!-- receita sintética, copiada de letspic-colormap/tests/tdd/vetores -->
+    <None Include="dados\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
